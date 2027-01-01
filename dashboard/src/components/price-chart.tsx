@@ -158,7 +158,7 @@ export function PriceChart({
     let cleanupResize: (() => void) | undefined;
 
     (async () => {
-      const { createChart, CandlestickSeries, HistogramSeries, LineStyle, CrosshairMode } =
+      const { createChart, CandlestickSeries, HistogramSeries, LineStyle, CrosshairMode, ColorType } =
         await import("lightweight-charts");
       if (disposed) return;
 
@@ -166,7 +166,7 @@ export function PriceChart({
         width: host.clientWidth,
         height: host.clientHeight,
         layout: {
-          background: { color: "transparent" } as unknown as { type: string; color: string },
+          background: { type: ColorType.Solid, color: "transparent" },
           textColor: "#a3a3a3",
           fontFamily: '"Geist", system-ui, -apple-system, BlinkMacSystemFont, sans-serif',
           fontSize: 11,

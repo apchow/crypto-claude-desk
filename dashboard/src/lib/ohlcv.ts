@@ -20,13 +20,17 @@ export type Candle = {
 
 export type Interval = "1m" | "5m" | "15m" | "1h" | "4h" | "1d";
 
-function toBinanceSymbol(symbol: string): string {
+const BINANCE_SYMBOL_RE = /^[A-Z0-9]{2,20}$/;
+
+export function toBinanceSymbol(symbol: string): string | null {
   // Accept "ETH", "ETH/USDT", "ETHUSDT" → all become "ETHUSDT"
-  const cleaned = symbol.replace("/", "").toUpperCase();
+  const cleaned = symbol.trim().replace("/", "").toUpperCase();
+  if (!BINANCE_SYMBOL_RE.test(cleaned)) return null;
   if (cleaned.endsWith("USDT") || cleaned.endsWith("BUSD") || cleaned.endsWith("USDC")) {
     return cleaned;
   }
-  return `${cleaned}USDT`;
+  const pair = `${cleaned}USDT`;
+  return BINANCE_SYMBOL_RE.test(pair) ? pair : null;
 }
 
 export async function getOhlcv(
@@ -34,11 +38,13 @@ export async function getOhlcv(
   interval: Interval = "1h",
   limit = 200
 ): Promise<Candle[]> {
+  const binanceSym = toBinanceSymbol(symbol);
+  if (!binanceSym) return [];
+  const safeLimit = Number.isInteger(limit) && limit >= 1 && limit <= 1000 ? limit : 200;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   try {
-    const binanceSym = toBinanceSymbol(symbol);
-    const url = `${BINANCE_BASE}/klines?symbol=${binanceSym}&interval=${interval}&limit=${limit}`;
+    const url = `${BINANCE_BASE}/klines?symbol=${encodeURIComponent(binanceSym)}&interval=${encodeURIComponent(interval)}&limit=${safeLimit}`;
     const res = await fetch(url, {
       signal: controller.signal,
       next: { revalidate: 60 },
@@ -65,11 +71,12 @@ export async function getOhlcv(
 }
 
 export async function getCurrentPrice(symbol: string): Promise<number | null> {
+  const binanceSym = toBinanceSymbol(symbol);
+  if (!binanceSym) return null;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   try {
-    const binanceSym = toBinanceSymbol(symbol);
-    const url = `${BINANCE_BASE}/ticker/price?symbol=${binanceSym}`;
+    const url = `${BINANCE_BASE}/ticker/price?symbol=${encodeURIComponent(binanceSym)}`;
     const res = await fetch(url, {
       signal: controller.signal,
       next: { revalidate: 30 },

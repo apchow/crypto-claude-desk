@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getOhlcv, type Interval } from "@/lib/ohlcv";
+import { getOhlcv, toBinanceSymbol, type Interval } from "@/lib/ohlcv";
 
 const VALID_INTERVALS: Interval[] = ["1m", "5m", "15m", "1h", "4h", "1d"];
 
@@ -11,6 +11,9 @@ export async function GET(request: Request) {
   const intervalParam = url.searchParams.get("interval") ?? "1h";
   const limitParam = parseInt(url.searchParams.get("limit") ?? "200", 10);
 
+  if (!toBinanceSymbol(symbol)) {
+    return NextResponse.json({ error: "Invalid symbol" }, { status: 400 });
+  }
   if (!VALID_INTERVALS.includes(intervalParam as Interval)) {
     return NextResponse.json(
       { error: `Invalid interval. Allowed: ${VALID_INTERVALS.join(", ")}` },

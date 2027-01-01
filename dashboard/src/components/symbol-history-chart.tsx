@@ -81,6 +81,7 @@ export function SymbolHistoryChart({
         HistogramSeries,
         LineStyle,
         CrosshairMode,
+        ColorType,
         createSeriesMarkers,
       } = await import("lightweight-charts");
       if (disposed) return;
@@ -89,7 +90,7 @@ export function SymbolHistoryChart({
         width: host.clientWidth,
         height: host.clientHeight,
         layout: {
-          background: { color: "transparent" } as unknown as { type: string; color: string },
+          background: { type: ColorType.Solid, color: "transparent" },
           textColor: "#a3a3a3",
           fontFamily: '"Geist", system-ui, sans-serif',
           fontSize: 11,
@@ -217,11 +218,8 @@ export function SymbolHistoryChart({
         }
       }
 
-      if (markers.length > 0) {
-        const ms = await import("lightweight-charts");
-        const createSeriesMarkers = (ms as unknown as { createSeriesMarkers?: (s: unknown, m: unknown[]) => void })
-          .createSeriesMarkers;
-        if (createSeriesMarkers) createSeriesMarkers(candleSeries, markers);
+      if (markers.length > 0 && typeof createSeriesMarkers === "function") {
+        createSeriesMarkers(candleSeries, markers);
       }
 
       chart.subscribeCrosshairMove((param) => {
