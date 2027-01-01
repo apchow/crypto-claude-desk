@@ -18,7 +18,37 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const PORT = Number(process.env.PTY_PORT || 3001);
+const DASHBOARD_PORT = Number(process.env.DASHBOARD_PORT || process.env.PORT || 3000);
 const HOST = "127.0.0.1";
+const ALLOW_NO_ORIGIN = process.env.PTY_ALLOW_NO_ORIGIN === "1";
+
+const DEFAULT_ALLOWED_ORIGINS = new Set([
+  `http://127.0.0.1:${DASHBOARD_PORT}`,
+  `http://localhost:${DASHBOARD_PORT}`,
+  `http://[::1]:${DASHBOARD_PORT}`,
+  `https://127.0.0.1:${DASHBOARD_PORT}`,
+  `https://localhost:${DASHBOARD_PORT}`,
+  `https://[::1]:${DASHBOARD_PORT}`,
+]);
+
+const EXTRA_ALLOWED_ORIGINS = new Set(
+  (process.env.PTY_ALLOWED_ORIGINS || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean)
+);
+
+function isLoopbackAddress(addr) {
+  return addr === "127.0.0.1" || addr === "::1" || addr === "::ffff:127.0.0.1";
+}
+
+function isAllowedOrigin(origin) {
+  if (!origin) return ALLOW_NO_ORIGIN;
+  if (DEFAULT_ALLOWED_ORIGINS.has(origin) || EXTRA_ALLOWED_ORIGINS.has(origin)) {
+    return true;
+  }
+  return false;
+}
 
 // Default working directory = project root (one level up from dashboard/)
 const __filename = fileURLToPath(import.meta.url);
@@ -39,7 +69,25 @@ function pickShell() {
   };
 }
 
-const wss = new WebSocketServer({ host: HOST, port: PORT });
+const wss = new WebSocketServer({
+  host: HOST,
+  port: PORT,
+  maxPayload: 64 * 1024,
+  verifyClient: ({ origin, req }, done) => {
+    const remote = req.socket.remoteAddress;
+    if (!isLoopbackAddress(remote)) {
+      console.warn(`[pty-server] rejected non-loopback connection from ${remote}`);
+      done(false, 403, "Forbidden");
+      return;
+    }
+    if (!isAllowedOrigin(origin)) {
+      console.warn(`[pty-server] rejected disallowed Origin header: ${origin ?? "(missing)"}`);
+      done(false, 403, "Forbidden");
+      return;
+    }
+    done(true);
+  },
+});
 
 wss.on("listening", () => {
   console.log(`[pty-server] listening on ws://${HOST}:${PORT}`);
@@ -49,9 +97,9 @@ wss.on("listening", () => {
 
 wss.on("connection", (ws, req) => {
   const remote = req.socket.remoteAddress;
-  if (remote !== "127.0.0.1" && remote !== "::1" && remote !== "::ffff:127.0.0.1") {
-    console.warn(`[pty-server] rejected non-loopback connection from ${remote}`);
-    ws.close(4403, "loopback only");
+  if (!isLoopbackAddress(remote) || !isAllowedOrigin(req.headers.origin)) {
+    console.warn(`[pty-server] rejected connection from ${remote} origin=${req.headers.origin ?? "(missing)"}`);
+    ws.close(4403, "forbidden");
     return;
   }
 
@@ -94,7 +142,15 @@ wss.on("connection", (ws, req) => {
     }
     if (msg.type === "input" && typeof msg.data === "string") {
       pty.write(msg.data);
-    } else if (msg.type === "resize" && Number.isInteger(msg.cols) && Number.isInteger(msg.rows)) {
+    } else if (
+      msg.type === "resize" &&
+      Number.isInteger(msg.cols) &&
+      Number.isInteger(msg.rows) &&
+      msg.cols >= 1 &&
+      msg.cols <= 500 &&
+      msg.rows >= 1 &&
+      msg.rows <= 200
+    ) {
       try {
         pty.resize(msg.cols, msg.rows);
       } catch (e) {

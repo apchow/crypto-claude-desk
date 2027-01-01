@@ -544,16 +544,26 @@ export type ReportDetail = {
   files: { name: string; content: string }[];
 };
 
+const SAFE_REPORT_SLUG = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+
 export function getReportContent(slug: string): ReportDetail | null {
-  const reportsDir = path.resolve(process.cwd(), "..", "data", "reports", slug);
+  if (!SAFE_REPORT_SLUG.test(slug) || slug.includes("..")) return null;
+  const reportsRoot = path.resolve(process.cwd(), "..", "data", "reports");
+  const reportsDir = path.resolve(reportsRoot, slug);
+  if (!reportsDir.startsWith(reportsRoot + path.sep)) return null;
   if (!fs.existsSync(reportsDir)) return null;
+  const realRoot = fs.realpathSync(reportsRoot);
+  const realDir = fs.realpathSync(reportsDir);
+  if (!realDir.startsWith(realRoot + path.sep) || !fs.statSync(realDir).isDirectory()) {
+    return null;
+  }
   const parts = slug.split("-");
   const date = parts.slice(0, 3).join("-");
   const symbol = parts.slice(3).join("-");
   const order = ["decision.md", "market-data.md", "technical-analysis.md", "news-sentiment.md", "risk-assessment.md"];
   const fileNames = fs
-    .readdirSync(reportsDir)
-    .filter((f) => f.endsWith(".md"))
+    .readdirSync(realDir)
+    .filter((f) => f.endsWith(".md") && !f.includes("/") && !f.includes("\\"))
     .sort((a, b) => {
       const ia = order.indexOf(a);
       const ib = order.indexOf(b);
@@ -562,10 +572,15 @@ export function getReportContent(slug: string): ReportDetail | null {
       if (ib === -1) return -1;
       return ia - ib;
     });
-  const files = fileNames.map((name) => ({
-    name,
-    content: fs.readFileSync(path.join(reportsDir, name), "utf-8"),
-  }));
+  const files = fileNames
+    .map((name) => {
+      const filePath = path.resolve(realDir, name);
+      if (!filePath.startsWith(realDir + path.sep)) return null;
+      const realFile = fs.realpathSync(filePath);
+      if (!realFile.startsWith(realDir + path.sep) || !fs.statSync(realFile).isFile()) return null;
+      return { name, content: fs.readFileSync(realFile, "utf-8") };
+    })
+    .filter((f): f is { name: string; content: string } => f !== null);
   let verdict: string | null = null;
   const decision = files.find((f) => f.name === "decision.md");
   if (decision) {

@@ -158,7 +158,10 @@ export function EquityCurve({
                     labelFormatter={(v) =>
                       v === "start" ? "Initial" : new Date(v as string).toLocaleString()
                     }
-                    formatter={(value: number) => [`$${value.toFixed(2)}`, "Equity"]}
+                    formatter={(value) => {
+                      const n = typeof value === "number" ? value : Number(value ?? 0);
+                      return [`$${Number.isFinite(n) ? n.toFixed(2) : "0.00"}`, "Equity"];
+                    }}
                   />
                   <Area
                     type="monotone"
@@ -224,10 +227,14 @@ export function EquityCurve({
                     labelFormatter={(v) =>
                       v === "start" ? "Initial" : new Date(v as string).toLocaleString()
                     }
-                    formatter={(value: number, name: string) => [
-                      `$${value.toFixed(2)}`,
-                      name.charAt(0).toUpperCase() + name.slice(1),
-                    ]}
+                    formatter={(value, name) => {
+                      const n = typeof value === "number" ? value : Number(value ?? 0);
+                      const label = String(name ?? "");
+                      return [
+                        `$${Number.isFinite(n) ? n.toFixed(2) : "0.00"}`,
+                        label.charAt(0).toUpperCase() + label.slice(1),
+                      ];
+                    }}
                   />
                   <Legend
                     wrapperStyle={{ fontSize: 11, paddingTop: 4 }}
